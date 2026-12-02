@@ -20,8 +20,11 @@
   - `BOOT Button`: GPIO 9 (Active LOW, Built-in Switch with Internal Pullup)
 
 ## 2. Control System Constraints
-- **Mode Policy**: ใช้ **Pure Normal Rate Mode (P + D) เท่านั้น**
-  - **ห้ามใส่โหมด AVCS / Heading Hold / Integral I-Gain กลับเข้ามา**
+- **Mode Policy**:
+  - เวอร์ชันเก่า `GYRO.ino` (MPU6050 V3.4): ใช้ **Pure Normal Rate Mode (P + D) เท่านั้น**
+  - เวอร์ชันใหม่ `GYRO_BMI160` (BMI160 V4.2+): รองรับ **2 โหมดผ่าน CH3** ตามสไตล์ DasMikro:
+    - **CH3 ฝั่งลบ (`< 1490 µs`)**: **Normal Rate Mode (P + D ล้วน)**
+    - **CH3 ฝั่งบวก (`> 1510 µs`)**: **Drift-Tuned AVCS (Leaky Heading Hold: P + Leaky-I + D)** พร้อม Steering Washout และ Anti-Windup
 - **CH3 Gain Mapping**:
   - สัญญาณพัลส์ CH3 (1000 - 2000 µs) กึ่งกลาง 1500 µs (เลข 0 บนรีโมท) = 0% (ปิดไจโร)
   - หมุนไปฝั่งบวก (>1500 µs) หรือฝั่งลบ (<1500 µs) มี Center Deadband ±10 µs และเพิ่ม Gain 0% - 100% เท่ากันทั้งสองฝั่ง (`gain = min(1.0f, abs(ch3 - 1500) / 490.0f)` เมื่อ `abs(ch3 - 1500) > 10`)

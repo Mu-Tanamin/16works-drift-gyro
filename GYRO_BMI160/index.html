@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>16WORKs BMI160 Gyro · BLE</title>
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #121215;
+    --surface-2: #1c1c20;
+    --pill-box: #26262b;
+    --step-btn: #2c2c31;
+    --step-btn-active: #3c3c44;
+    --border: #26262c;
+    --text: #f5f5f7;
+    --text-dim: #8e8e93;
+    --blue: #2e74be;
+    --green: #4e8c5c;
+    --gray-btn: #7b7f85;
+    --accent-green: #22c55e;
+    --red: #f43f5e;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+  }
+
+  .screen {
+    width: 100%;
+    max-width: 430px;
+    padding: 22px 22px 34px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .view { display: none; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* ===== BRAND HEADER (AG-4 iOS Minimal Style) ===== */
+  .brand-header {
+    text-align: center;
+    padding: 6px 0 18px;
+  }
+  .brand-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 30px;
+    border: 2px solid #ffffff;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 0.85rem;
+    letter-spacing: -0.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .brand-name {
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .model-name {
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #ffffff;
+  }
+  .device-id-btn {
+    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 1px solid #222228;
+    border-radius: 99px;
+    padding: 4px 12px;
+    color: var(--text-dim);
+    font-size: 0.68rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+  }
+  .device-id-btn.connected {
+    border-color: rgba(34, 197, 94, 0.38);
+    color: #d1fae5;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #52525b;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dot.on { background: var(--accent-green); box-shadow: 0 0 8px rgba(34, 197, 94, 0.65); }
+  .dot.fault { background: var(--red); box-shadow: 0 0 8px rgba(244, 63, 94, 0.65); }
+
+  /* ===== PARAMETER ADJUSTMENT SECTION ===== */
+  .section-title {
+    text-align: center;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #ffffff;
+    padding: 12px 0 18px;
+    border-top: 1px solid #16161a;
+    letter-spacing: 0.3px;
+  }
+
+  .param-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-bottom: 26px;
+  }
+
+  .param-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 38px;
+    gap: 10px;
+  }
+  .param-label {
+    font-size: 0.93rem;
+    font-weight: 500;
+    color: #d4d4d8;
+    white-space: nowrap;
+  }
+
+  /* Gyro Mode Row */
+  .mode-control {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mode-pill {
+    min-width: 96px;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: none;
+    background: var(--pill-box);
+    color: #ffffff;
+    font-size: 0.90rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.12s;
+  }
+  .mode-pill:active { background: #383840; }
+
+  .mode-drawer {
+    display: none;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    margin-top: -10px;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .mode-drawer.open { display: grid; }
+  .mode-opt {
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 7px 2px;
+    text-align: center;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mode-opt strong {
+    display: block;
+    font-size: 0.85rem;
+    color: #ffffff;
+  }
+  .mode-opt span {
+    display: block;
+    font-size: 0.58rem;
+    margin-top: 2px;
+    text-transform: uppercase;
+  }
+  .mode-opt.active {
+    border-color: var(--accent-green);
+    background: rgba(34, 197, 94, 0.14);
+    color: #bbf7d0;
+  }
+  .mode-opt.active strong { color: var(--accent-green); }
+
+  /* Stepper Controls (- [ 50 ] +) */
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .step-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: var(--step-btn);
+    color: #ffffff;
+    font-size: 1.15rem;
+    font-weight: 500;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .step-btn:active { background: var(--step-btn-active); transform: scale(0.95); }
+
+  .val-box {
+    width: 72px;
+    height: 34px;
+    border-radius: 8px;
+    border: none;
+    background: var(--pill-box);
+    color: #ffffff;
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    outline: none;
+    -moz-appearance: textfield;
+    user-select: text;
+  }
+  .val-box::-webkit-inner-spin-button,
+  .val-box::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+  /* ===== BIG ROUNDED ACTION PILLS (Read / Write / Reset) ===== */
+  .pill-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .action-pill {
+    width: 100%;
+    height: 46px;
+    border-radius: 23px;
+    border: none;
+    font-family: inherit;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #ffffff;
+    cursor: pointer;
+    letter-spacing: 0.2px;
+    transition: opacity 0.12s, transform 0.08s;
+  }
+  .action-pill:active { opacity: 0.84; transform: scale(0.99); }
+  .pill-read  { background: var(--blue); }
+  .pill-write { background: var(--green); }
+  .pill-write.dirty { box-shadow: 0 0 0 2px rgba(78, 140, 92, 0.55); }
+  .pill-reset { background: var(--gray-btn); margin-bottom: 14px; }
+
+  /* Separate EPA / Setup Button */
+  .pill-epa {
+    background: var(--surface);
+    color: #e4e4e7;
+    border: 1px solid #2b2b33;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.88rem;
+  }
+  .pill-epa:active { background: var(--surface-2); }
+
+  .foot-status {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 0.70rem;
+    color: var(--text-dim);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  /* ===== PAGE 2: DEDICATED EPA & CHASSIS SETUP ===== */
+  .sub-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #1b1b22;
+  }
+  .back-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: #ffffff;
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 0.80rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .sub-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px 14px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    font-size: 0.70rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* Live bars inside EPA page */
+  .bar-row { margin-bottom: 9px; }
+  .bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    margin-bottom: 4px;
+    color: #d4d4d8;
+  }
+  .bar-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #60a5fa;
+    font-weight: 700;
+  }
+  .bar-track {
+    height: 9px;
+    background: #070709;
+    border: 1px solid #222229;
+    border-radius: 99px;
+    position: relative;
+    overflow: hidden;
+  }
+  .bar-mid {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #52525b;
+    z-index: 2;
+  }
+  .bar-fill {
+    height: 100%;
+    width: 50%;
+    background: var(--blue);
+    transition: width 0.04s linear;
+  }
+  .mini-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .mini-tile {
+    background: #0a0a0d;
+    border: 1px solid #202027;
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .mini-lbl {
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .mini-num {
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-top: 2px;
+  }
+
+  /* EPA slider rows */
+  .epa-block { margin-bottom: 14px; }
+  .epa-block:last-child { margin-bottom: 0; }
+  .epa-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .capture-btn {
+    background: rgba(46, 116, 190, 0.22);
+    border: 1px solid rgba(46, 116, 190, 0.55);
+    color: #93c5fd;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .capture-btn:active { opacity: 0.75; }
+
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    background: #2b2b33;
+    height: 4px;
+    border-radius: 2px;
+    outline: none;
+    margin: 6px 0 2px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    cursor: pointer;
+    border: 2px solid #000000;
+  }
+
+  .seg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: #0a0a0d;
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid #222229;
+  }
+  .seg-btn {
+    height: 32px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .seg-btn.active {
+    background: var(--pill-box);
+    color: #ffffff;
+  }
+
+  .pin-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pin-input {
+    width: 88px;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #0a0a0d;
+    color: #ffffff;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86rem;
+    user-select: text;
+  }
+  .small-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .hint-txt {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1f1f24;
+    color: #ffffff;
+    border: 1px solid #3a3a44;
+    padding: 8px 18px;
+    border-radius: 99px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: none;
+    z-index: 200;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+
+  <!-- ==================== VIEW 1: MAIN TUNING (AG-4 STYLE) ==================== -->
+  <div id="view_main" class="view active">
+
+    <div class="brand-header">
+      <div class="brand-logo">
+        <span class="brand-mark">16</span>
+        <span class="brand-name">16WORKs</span>
+      </div>
+      <div class="model-name" id="model_title">BMI160-V4.2</div>
+      <button type="button" id="btn_ble" class="device-id-btn" onclick="toggleBLE()">
+        <span id="ble_dot" class="dot"></span>
+        <span id="ble_id_label">TAP TO CONNECT BLE</span>
+      </button>
+    </div>
+
+    <div class="section-title">Parameter Adjustment</div>
+
+    <div class="param-list">
+      <!-- 1. Gyro Mode -->
+      <div class="param-row">
+        <span class="param-label">Gyro Mode</span>
+        <div class="mode-control">
+          <span id="mode_dot" class="dot on"></span>
+          <button type="button" id="btn_mode" class="mode-pill" onclick="toggleModeDrawer()">Mode 3</button>
+        </div>
+      </div>
+
+      <!-- Collapsible 5-Mode Selector (opens only when tapping Mode pill) -->
+      <div id="mode_drawer" class="mode-drawer">
+        <button type="button" class="mode-opt" data-prof="1" onclick="pickMode(1)"><strong>M1</strong><span>Safe</span></button>
+        <button type="button" class="mode-opt" data-prof="2" onclick="pickMode(2)"><strong>M2</strong><span>Smooth</span></button>
+        <button type="button" class="mode-opt active" data-prof="3" onclick="pickMode(3)"><strong>M3</strong><span>Std</span></button>
+        <button type="button" class="mode-opt" data-prof="4" onclick="pickMode(4)"><strong>M4</strong><span>Track</span></button>
+        <button type="button" class="mode-opt" data-prof="5" onclick="pickMode(5)"><strong>M5</strong><span>Expert</span></button>
+      </div>
+
+      <!-- 2. Steering Ratio -->
+      <div class="param-row">
+        <span class="param-label">Steering Ratio</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-key="st_prio" data-delta="-1">−</button>
+          <input type="number" id="in_st_prio" class="val-box" min="0" max="100" step="1" value="50" onchange="onDirectInput('st_prio')">
+          <button type="button" class="step-btn" data-key="st_prio" data-delta="1">+</button>
+        </div>
+      </div>
+
+      <!-- 3. Gyro Damping -->
+      <div class="param-row">
+        <span class="param-label">Gyro Damping</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-key="damp" data-delta="-1">−</button>
+          <input type="number" id="in_damp" class="val-box" min="0" max="100" step="1" value="50" onchange="onDirectInput('damp')">
+          <button type="button" class="step-btn" data-key="damp" data-delta="1">+</button>
+        </div>
+      </div>
+
+      <!-- 4. Sensitivity -->
+      <div class="param-row">
+        <span class="param-label">Sensitivity</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-key="sens" data-delta="-0.5">−</button>
+          <input type="number" id="in_sens" class="val-box" min="0" max="100" step="0.5" value="50.0" onchange="onDirectInput('sens')">
+          <button type="button" class="step-btn" data-key="sens" data-delta="0.5">+</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Read / Write / Reset Pills -->
+    <div class="pill-row-2">
+      <button type="button" class="action-pill pill-read" onclick="readConfig()">Read</button>
+      <button type="button" id="btn_write" class="action-pill pill-write" onclick="writeConfig()">Write</button>
+    </div>
+    <button type="button" class="action-pill pill-reset" onclick="resetTuning()">Reset</button>
+
+    <!-- Separate EPA Setup Page Button -->
+    <button type="button" class="action-pill pill-epa" onclick="openEpaPage()">
+      <span>EPA &amp; Chassis Setup</span>
+      <span>→</span>
+    </button>
+
+    <div class="foot-status" id="main_foot">CH3 GAIN: 0% · YAW: 0.0 °/s</div>
+  </div>
+
+  <!-- ==================== VIEW 2: SEPARATE EPA & SETUP PAGE ==================== -->
+  <div id="view_epa" class="view">
+
+    <div class="sub-header">
+      <button type="button" class="back-btn" onclick="openMainPage()">← Back</button>
+      <span class="sub-title">EPA &amp; Chassis Setup</span>
+      <span id="epa_sensor_badge" style="font-size:0.68rem; font-family:ui-monospace,monospace; color:var(--text-dim);">OFFLINE</span>
+    </div>
+
+    <!-- Live Monitor -->
+    <div class="card">
+      <div class="card-title">
+        <span>Live Monitor</span>
+        <span id="epa_ch3_txt">CH3: 0%</span>
+      </div>
+      <div class="bar-row">
+        <div class="bar-head"><span>Steering Input (CH1)</span><span class="bar-val" id="val_ch1">1500 µs</span></div>
+        <div class="bar-track"><div class="bar-mid"></div><div id="bar_ch1" class="bar-fill"></div></div>
+      </div>
+      <div class="bar-row" style="margin-bottom:0;">
+        <div class="bar-head"><span>Servo Output</span><span class="bar-val" id="val_servo">1520 µs</span></div>
+        <div class="bar-track"><div class="bar-mid"></div><div id="bar_servo" class="bar-fill"></div></div>
+      </div>
+      <div class="mini-grid">
+        <div class="mini-tile">
+          <div class="mini-lbl">CH3 Remote Gain</div>
+          <div class="mini-num" id="val_gain">0 %</div>
+        </div>
+        <div class="mini-tile">
+          <div class="mini-lbl">Yaw Rate (Z)</div>
+          <div class="mini-num" id="val_gyro">0.0 °/s</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-Trim & EPA Limits -->
+    <div class="card">
+      <div class="card-title"><span>Sub-Trim &amp; Endpoints (EPA)</span></div>
+
+      <!-- Servo Sub-Trim (Live) -->
+      <div class="epa-block">
+        <div class="epa-top">
+          <span class="param-label" style="font-size:0.84rem;">Servo Sub-Trim (Live)</span>
+          <div class="stepper" style="gap:6px;">
+            <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="trim" data-delta="-1">−</button>
+            <input type="number" id="in_trim" class="val-box" style="width:62px;height:28px;font-size:0.82rem;" min="-150" max="150" step="1" value="0" onchange="onDirectInput('trim')">
+            <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="trim" data-delta="1">+</button>
+          </div>
+        </div>
+        <input type="range" id="rng_trim" min="-150" max="150" step="1" value="0" oninput="syncFromRange('trim')">
+        <div class="hint-txt">ปรับจนล้อหน้าตรง 0 Toe โดยไม่ใช้ Trim บนรีโมท</div>
+      </div>
+
+      <!-- EPA Left -->
+      <div class="epa-block">
+        <div class="epa-top">
+          <span class="param-label" style="font-size:0.84rem;">EPA Left (µs)</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="capture-btn" onclick="captureEpa('lim_l')">Set CH1</button>
+            <div class="stepper" style="gap:6px;">
+              <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="lim_l" data-delta="-5">−</button>
+              <input type="number" id="in_lim_l" class="val-box" style="width:62px;height:28px;font-size:0.82rem;" min="800" max="2200" step="5" value="1100" onchange="onDirectInput('lim_l')">
+              <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="lim_l" data-delta="5">+</button>
+            </div>
+          </div>
+        </div>
+        <input type="range" id="rng_lim_l" min="800" max="2200" step="5" value="1100" oninput="syncFromRange('lim_l')">
+      </div>
+
+      <!-- EPA Right -->
+      <div class="epa-block">
+        <div class="epa-top">
+          <span class="param-label" style="font-size:0.84rem;">EPA Right (µs)</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="capture-btn" onclick="captureEpa('lim_r')">Set CH1</button>
+            <div class="stepper" style="gap:6px;">
+              <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="lim_r" data-delta="-5">−</button>
+              <input type="number" id="in_lim_r" class="val-box" style="width:62px;height:28px;font-size:0.82rem;" min="800" max="2200" step="5" value="1900" onchange="onDirectInput('lim_r')">
+              <button type="button" class="step-btn" style="width:28px;height:28px;" data-key="lim_r" data-delta="5">+</button>
+            </div>
+          </div>
+        </div>
+        <input type="range" id="rng_lim_r" min="800" max="2200" step="5" value="1900" oninput="syncFromRange('lim_r')">
+      </div>
+    </div>
+
+    <!-- Hardware Direction / Frequency / Zero / PIN -->
+    <div class="card">
+      <div class="card-title"><span>Gyro Hardware &amp; PIN</span></div>
+
+      <div style="margin-bottom:10px;">
+        <div style="font-size:0.75rem; color:var(--text-dim); margin-bottom:5px;">Gyro Direction</div>
+        <div class="seg-grid">
+          <button type="button" id="dir_norm" class="seg-btn active" onclick="setDir(false)">Normal</button>
+          <button type="button" id="dir_rev" class="seg-btn" onclick="setDir(true)">Reversed</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <div style="font-size:0.75rem; color:var(--text-dim); margin-bottom:5px;">Servo Frequency</div>
+        <div class="seg-grid">
+          <button type="button" id="frq_333" class="seg-btn active" onclick="setFreq(333)">333 Hz (AFRC)</button>
+          <button type="button" id="frq_50" class="seg-btn" onclick="setFreq(50)">50 Hz</button>
+        </div>
+      </div>
+
+      <div class="pin-row" style="margin-bottom:10px;">
+        <span style="font-size:0.80rem; color:#d4d4d8;">Tuning PIN</span>
+        <div style="display:flex; gap:6px;">
+          <input type="password" id="cfg_pin" class="pin-input" maxlength="8" inputmode="numeric" value="1616" onchange="savePinLocal()">
+          <button type="button" class="small-btn" onclick="changeDevicePin()">Change</button>
+        </div>
+      </div>
+
+      <button type="button" class="action-pill pill-epa" style="height:40px; font-size:0.84rem;" onclick="calibrateGyro()">
+        Zero Gyro (Calibrate Z-Axis)
+      </button>
+    </div>
+
+    <div class="pill-row-2" style="margin-top:4px;">
+      <button type="button" class="action-pill pill-reset" style="margin-bottom:0;" onclick="openMainPage()">Back</button>
+      <button type="button" id="btn_write_epa" class="action-pill pill-write" onclick="writeConfig()">Write EPA</button>
+    </div>
+
+  </div>
+
+</div>
+<div id="toast" class="toast">OK</div>
+
+<script>
+const SERVICE_UUID     = '16b00001-7e10-4b5a-9c3d-160000000001';
+const CHAR_STATUS_UUID = '16b00002-7e10-4b5a-9c3d-160000000002';
+const CHAR_CONFIG_UUID = '16b00003-7e10-4b5a-9c3d-160000000003';
+
+const MODE_COLORS = {
+  1: '#38bdf8', // Safe (Blue)
+  2: '#34d399', // Smooth (Mint)
+  3: '#22c55e', // Standard (Green)
+  4: '#f59e0b', // Track (Amber)
+  5: '#f43f5e'  // Expert (Red)
+};
+
+const FIELD_LIMITS = {
+  st_prio: { min: 0,    max: 100,  dec: 0 },
+  damp:    { min: 0,    max: 100,  dec: 0 },
+  sens:    { min: 0,    max: 100,  dec: 1 },
+  trim:    { min: -150, max: 150,  dec: 0 },
+  lim_l:   { min: 800,  max: 2200, dec: 0 },
+  lim_r:   { min: 800,  max: 2200, dec: 0 }
+};
+
+let state = {
+  prof: 3,
+  st_prio: 50,
+  damp: 50,
+  sens: 50.0,
+  trim: 0,
+  lim_l: 1100,
+  lim_r: 1900,
+  rev: false,
+  freq: 333
+};
+
+let bleDevice  = null;
+let charStatus = null;
+let charConfig = null;
+let lastTelem  = { ch1: 1500, servo: 1520, gain: 0, gyro: 0 };
+let trimTimer  = null;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+(function init() {
+  try {
+    const savedPin = localStorage.getItem('gyro_bmi_pin');
+    if (savedPin) document.getElementById('cfg_pin').value = savedPin;
+  } catch (e) {}
+  bindSteppers();
+  renderAll();
+})();
+
+function getPin() {
+  return (document.getElementById('cfg_pin').value || '1616').trim();
+}
+
+function savePinLocal() {
+  try { localStorage.setItem('gyro_bmi_pin', getPin()); } catch (e) {}
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerText = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2000);
+}
+
+function markDirty() {
+  document.getElementById('btn_write').classList.add('dirty');
+  document.getElementById('btn_write').innerText = 'Write *';
+  document.getElementById('btn_write_epa').classList.add('dirty');
+  document.getElementById('btn_write_epa').innerText = 'Write EPA *';
+}
+
+function clearDirty() {
+  document.getElementById('btn_write').classList.remove('dirty');
+  document.getElementById('btn_write').innerText = 'Write';
+  document.getElementById('btn_write_epa').classList.remove('dirty');
+  document.getElementById('btn_write_epa').innerText = 'Write EPA';
+}
+
+function openEpaPage() {
+  document.getElementById('view_main').classList.remove('active');
+  document.getElementById('view_epa').classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function openMainPage() {
+  document.getElementById('view_epa').classList.remove('active');
+  document.getElementById('view_main').classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function toggleModeDrawer() {
+  document.getElementById('mode_drawer').classList.toggle('open');
+}
+
+function pickMode(p) {
+  state.prof = Math.max(1, Math.min(5, parseInt(p, 10) || 3));
+  document.getElementById('mode_drawer').classList.remove('open');
+  renderMode();
+  markDirty();
+}
+
+function renderMode() {
+  document.getElementById('btn_mode').innerText = 'Mode ' + state.prof;
+  const dot = document.getElementById('mode_dot');
+  const col = MODE_COLORS[state.prof] || '#22c55e';
+  dot.style.background = col;
+  dot.style.boxShadow = '0 0 8px ' + col + 'aa';
+  document.querySelectorAll('.mode-opt').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.prof, 10) === state.prof);
+  });
+}
+
+function setFieldValue(key, rawVal, triggerLiveTrim = true) {
+  const lim = FIELD_LIMITS[key];
+  if (!lim) return;
+  let v = parseFloat(rawVal);
+  if (!Number.isFinite(v)) v = state[key];
+  v = Math.max(lim.min, Math.min(lim.max, v));
+  v = lim.dec > 0 ? Math.round(v * 10) / 10 : Math.round(v);
+  state[key] = v;
+
+  const inEl = document.getElementById('in_' + key);
+  if (inEl) inEl.value = lim.dec > 0 ? v.toFixed(lim.dec) : String(v);
+  const rngEl = document.getElementById('rng_' + key);
+  if (rngEl) rngEl.value = String(v);
+
+  markDirty();
+  if (key === 'trim' && triggerLiveTrim) scheduleLiveTrim(v);
+}
+
+function onDirectInput(key) {
+  const el = document.getElementById('in_' + key);
+  if (el) setFieldValue(key, el.value, true);
+}
+
+function syncFromRange(key) {
+  const el = document.getElementById('rng_' + key);
+  if (el) setFieldValue(key, el.value, true);
+}
+
+function bindSteppers() {
+  document.querySelectorAll('.step-btn').forEach(btn => {
+    const key   = btn.dataset.key;
+    const delta = parseFloat(btn.dataset.delta);
+    let holdTimer = null;
+    let repeatTimer = null;
+
+    const doStep = () => setFieldValue(key, state[key] + delta, true);
+    const stopHold = () => {
+      clearTimeout(holdTimer);
+      clearInterval(repeatTimer);
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      doStep();
+      holdTimer = setTimeout(() => {
+        repeatTimer = setInterval(doStep, 70);
+      }, 340);
+    });
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+  });
+}
+
+function setDir(isRev) {
+  state.rev = !!isRev;
+  document.getElementById('dir_norm').classList.toggle('active', !state.rev);
+  document.getElementById('dir_rev').classList.toggle('active', state.rev);
+  markDirty();
+}
+
+function setFreq(f) {
+  state.freq = (f === 50) ? 50 : 333;
+  document.getElementById('frq_333').classList.toggle('active', state.freq === 333);
+  document.getElementById('frq_50').classList.toggle('active', state.freq === 50);
+  markDirty();
+}
+
+function captureEpa(key) {
+  const liveServo = Math.max(800, Math.min(2200, Math.round(1520 + state.trim + (lastTelem.ch1 - 1500))));
+  setFieldValue(key, liveServo, false);
+  showToast((key === 'lim_l' ? 'EPA LEFT: ' : 'EPA RIGHT: ') + liveServo + ' µs');
+}
+
+function renderAll() {
+  renderMode();
+  ['st_prio', 'damp', 'sens', 'trim', 'lim_l', 'lim_r'].forEach(k => {
+    const lim = FIELD_LIMITS[k];
+    const inEl = document.getElementById('in_' + k);
+    if (inEl) inEl.value = lim.dec > 0 ? state[k].toFixed(lim.dec) : String(state[k]);
+    const rngEl = document.getElementById('rng_' + k);
+    if (rngEl) rngEl.value = String(state[k]);
+  });
+  document.getElementById('dir_norm').classList.toggle('active', !state.rev);
+  document.getElementById('dir_rev').classList.toggle('active', state.rev);
+  document.getElementById('frq_333').classList.toggle('active', state.freq === 333);
+  document.getElementById('frq_50').classList.toggle('active', state.freq === 50);
+}
+
+// ===== BLE CONNECTION & PROTOCOL =====
+async function connectBLE() {
+  if (!navigator.bluetooth) {
+    alert('Web Bluetooth ไม่รองรับในเบราว์เซอร์นี้\nใช้ Chrome บน Android/Desktop หรือแอป Bluefy บน iPhone');
+    return false;
+  }
+  try {
+    showToast('SEARCHING BMI160...');
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: '16WORKs-BMI' }],
+      optionalServices: [SERVICE_UUID]
+    });
+    bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+    const server  = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    charStatus = await service.getCharacteristic(CHAR_STATUS_UUID);
+    charConfig = await service.getCharacteristic(CHAR_CONFIG_UUID);
+
+    await charStatus.startNotifications();
+    charStatus.addEventListener('characteristicvaluechanged', onStatusNotify);
+
+    const cfgVal = await charConfig.readValue();
+    applyConfigJSON(dec.decode(cfgVal));
+
+    document.getElementById('btn_ble').classList.add('connected');
+    document.getElementById('ble_dot').className = 'dot on';
+    document.getElementById('ble_id_label').innerText = bleDevice.name || 'BMI160 CONNECTED';
+    showToast('CONNECTED');
+    return true;
+  } catch (e) {
+    charStatus = null;
+    charConfig = null;
+    showToast('BLE CANCELLED');
+    return false;
+  }
+}
+
+async function toggleBLE() {
+  if (bleDevice && bleDevice.gatt.connected) {
+    bleDevice.gatt.disconnect();
+    return;
+  }
+  await connectBLE();
+}
+
+function onDisconnected() {
+  charStatus = null;
+  charConfig = null;
+  document.getElementById('btn_ble').classList.remove('connected');
+  document.getElementById('ble_dot').className = 'dot';
+  document.getElementById('ble_id_label').innerText = 'TAP TO CONNECT BLE';
+  document.getElementById('epa_sensor_badge').innerText = 'OFFLINE';
+  document.getElementById('epa_sensor_badge').style.color = 'var(--text-dim)';
+  showToast('DISCONNECTED');
+}
+
+function onStatusNotify(event) {
+  try {
+    const d = JSON.parse(dec.decode(event.target.value));
+    lastTelem = d;
+    const gainPct = Math.round((d.gain || 0) * 100);
+    const ch3Tag  = (gainPct === 0) ? 'OFF' : (d.avcs ? 'AVCS' : 'NORM');
+    document.getElementById('main_foot').innerText =
+      `CH3: ${gainPct}% [${ch3Tag}] · YAW: ${d.gyro.toFixed(1)} °/s` + (d.fault ? ' · I2C FAULT' : '');
+
+    document.getElementById('val_ch1').innerText   = d.ch1 + ' µs';
+    document.getElementById('val_servo').innerText = d.servo + ' µs';
+    document.getElementById('val_gain').innerText  = `${gainPct}% (${ch3Tag})`;
+    document.getElementById('val_gyro').innerText  = d.gyro.toFixed(1) + ' °/s';
+    document.getElementById('epa_ch3_txt').innerText = `CH3: ${gainPct}% ${ch3Tag}`;
+
+    const pctCh1   = ((d.ch1 - 1000) / 1000) * 100;
+    const pctServo = ((d.servo - 1000) / 1000) * 100;
+    document.getElementById('bar_ch1').style.width   = Math.max(0, Math.min(100, pctCh1)) + '%';
+    document.getElementById('bar_servo').style.width = Math.max(0, Math.min(100, pctServo)) + '%';
+
+    const badge = document.getElementById('epa_sensor_badge');
+    const bleDot = document.getElementById('ble_dot');
+    if (d.fault) {
+      badge.innerText = 'I2C FAULT';
+      badge.style.color = 'var(--red)';
+      bleDot.className = 'dot fault';
+    } else {
+      badge.innerText = 'BMI160 OK';
+      badge.style.color = 'var(--accent-green)';
+      bleDot.className = 'dot on';
+    }
+  } catch (e) {}
+}
+
+function applyConfigJSON(str) {
+  try {
+    const d = JSON.parse(str);
+    if (d.fw) document.getElementById('model_title').innerText = 'BMI160-V' + d.fw.replace('-BMI160', '');
+    state.prof    = Math.max(1, Math.min(5, parseInt(d.prof, 10) || 3));
+    state.st_prio = Math.max(0, Math.min(100, parseInt(d.st_prio, 10) || 0));
+    state.damp    = Math.max(0, Math.min(100, parseInt(d.damp, 10) || 0));
+    state.sens    = Number.isFinite(parseFloat(d.sens)) ? Math.max(0, Math.min(100, parseFloat(d.sens))) : 50.0;
+    state.trim    = Math.max(-150, Math.min(150, parseInt(d.trim, 10) || 0));
+    state.lim_l   = Math.max(800, Math.min(2200, parseInt(d.lim_l, 10) || 1100));
+    state.lim_r   = Math.max(800, Math.min(2200, parseInt(d.lim_r, 10) || 1900));
+    state.freq    = (parseInt(d.freq, 10) === 50) ? 50 : 333;
+    state.rev     = !!d.rev;
+    renderAll();
+    clearDirty();
+  } catch (e) {}
+}
+
+async function sendBLE(obj, readBack = false) {
+  if (!charConfig || !bleDevice || !bleDevice.gatt.connected) {
+    showToast('CONNECT BLE FIRST');
+    return false;
+  }
+  try {
+    const payload = Object.assign({ pin: getPin() }, obj);
+    await charConfig.writeValue(enc.encode(JSON.stringify(payload)));
+    if (readBack) {
+      await new Promise(r => setTimeout(r, 90));
+      const cfgVal = await charConfig.readValue();
+      applyConfigJSON(dec.decode(cfgVal));
+    }
+    return true;
+  } catch (e) {
+    showToast('BLE WRITE ERROR');
+    return false;
+  }
+}
+
+function scheduleLiveTrim(val) {
+  if (!charConfig || !bleDevice || !bleDevice.gatt.connected) return;
+  clearTimeout(trimTimer);
+  trimTimer = setTimeout(() => {
+    sendBLE({ cmd: 'trim', val: Math.round(val) }, false);
+  }, 55);
+}
+
+async function readConfig() {
+  if (!charConfig || !bleDevice || !bleDevice.gatt.connected) {
+    await connectBLE();
+    return;
+  }
+  try {
+    const cfgVal = await charConfig.readValue();
+    applyConfigJSON(dec.decode(cfgVal));
+    showToast('READ OK');
+  } catch (e) {
+    showToast('BLE READ ERROR');
+  }
+}
+
+async function writeConfig() {
+  const payload = {
+    prof:    state.prof,
+    st_prio: Math.round(state.st_prio),
+    damp:    Math.round(state.damp),
+    sens:    Math.round(state.sens * 10) / 10,
+    trim:    Math.round(state.trim),
+    lim_l:   Math.round(state.lim_l),
+    lim_r:   Math.round(state.lim_r),
+    freq:    state.freq,
+    rev:     state.rev
+  };
+  const ok = await sendBLE(payload, true);
+  if (!ok) return;
+  const matched =
+    state.prof === payload.prof &&
+    Math.round(state.st_prio) === payload.st_prio &&
+    Math.round(state.damp) === payload.damp &&
+    Math.abs(state.sens - payload.sens) < 0.05 &&
+    Math.round(state.trim) === payload.trim &&
+    Math.round(state.lim_l) === payload.lim_l &&
+    Math.round(state.lim_r) === payload.lim_r &&
+    state.freq === payload.freq &&
+    state.rev === payload.rev;
+  showToast(matched ? 'WRITE OK (SAVED)' : 'REJECTED (CHECK PIN / KEEP STILL)');
+}
+
+async function resetTuning() {
+  if (!confirm('Reset tuning to defaults?\nMode 3 · Ratio 50 · Damping 50 · Sensitivity 50.0\n(EPA & Sub-Trim จะไม่ถูกล้าง)')) return;
+  if (!charConfig || !bleDevice || !bleDevice.gatt.connected) {
+    state.prof = 3; state.st_prio = 50; state.damp = 50; state.sens = 50.0;
+    renderAll();
+    showToast('RESET (OFFLINE)');
+    return;
+  }
+  const ok = await sendBLE({ cmd: 'reset' }, true);
+  if (!ok) return;
+  const resetOk = (state.prof === 3 && state.st_prio === 50 && state.damp === 50 && Math.abs(state.sens - 50.0) < 0.05);
+  showToast(resetOk ? 'RESET OK' : 'REJECTED (CHECK PIN / KEEP STILL)');
+}
+
+async function calibrateGyro() {
+  const ok = await sendBLE({ cmd: 'cal' }, false);
+  if (ok) showToast('CALIBRATING... KEEP CAR STILL');
+}
+
+async function changeDevicePin() {
+  const np = prompt('ตั้ง Tuning PIN ใหม่ (4–8 หลัก):');
+  if (!np) return;
+  const trimmed = np.trim();
+  if (trimmed.length < 4 || trimmed.length > 8) {
+    alert('PIN ต้องยาว 4–8 ตัวอักษร');
+    return;
+  }
+  const ok = await sendBLE({ new_pin: trimmed }, false);
+  if (ok) {
+    document.getElementById('cfg_pin').value = trimmed;
+    savePinLocal();
+    showToast('PIN UPDATED');
+  }
+}
+</script>
+</body>
+</html>
