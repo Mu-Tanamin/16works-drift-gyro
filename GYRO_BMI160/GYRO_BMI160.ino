@@ -192,7 +192,8 @@ void runControlTick(float dt) {
 
   const int16_t ch1 = RCInput::getCH1();
 
-  // 2. Read BMI160 Z-axis (2 bytes, ~110 µs)
+  // 2. Non-blocking 1 Hz PMU health watchdog & fast 2-byte Z-axis read
+  bmi.pollHealth(millis());
   int16_t raw_z = last_valid_raw_z;
   bool read_ok = bmi.readGyroZRaw(raw_z);
   if (read_ok) {
@@ -201,7 +202,7 @@ void runControlTick(float dt) {
 
   // 3. Sensor Fault Pass-Through (>= 3 consecutive I2C errors or sensor absent)
   if (!bmi.isPresent() || bmi.isFault()) {
-    int16_t out_us = DriftControl::stepPassThrough(ctrlState, active_cfg, ch1);
+    float out_us = DriftControl::stepPassThrough(ctrlState, active_cfg, ch1);
     servo.writeUs(out_us);
     BLETuner::setDrivingState(abs(ch1 - 1500) > 25);
     if ((millis() / 80UL) % 2UL == 0UL) setStatusRGB(40, 0, 0); else setStatusRGB(0, 0, 0); // Fast Red blink
@@ -214,15 +215,15 @@ void runControlTick(float dt) {
   // 4. Convert LSB to deg/s (±500 dps -> 65.6 LSB/(deg/s))
   float raw_dps = ((float)last_valid_raw_z - gyro_z_offset) / BMI160Driver::LSB_PER_DPS;
 
-  // 5. Dual-Mode (Normal Rate CH3- / Drift AVCS CH3+) Step & Servo Output
+  // 5. Dual-Mode (Normal Rate CH3- / Smooth Drift AVCS CH3+) Step & 14-Bit Servo Output
   DriftControl::Input in{};
   in.raw_gyro_dps = raw_dps;
   in.ch1_pwm      = ch1;
   in.ch3_gain     = RCInput::getCH3Gain();
   in.avcs_mode    = RCInput::isCH3AvcsMode();
 
-  int16_t servo_cmd = DriftControl::step(ctrlState, active_cfg, in, dt);
-  servo.writeUs(servo_cmd);
+  float servo_cmd_us = DriftControl::step(ctrlState, active_cfg, in, dt);
+  servo.writeUs(servo_cmd_us);
 
   // 6. Update Driving Guard snapshot for BLE write protection
   bool driving_now = (fabsf(ctrlState.filtered_p) > 5.0f) || (abs(ch1 - 1500) > 25);

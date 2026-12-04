@@ -541,7 +541,7 @@
         <span class="brand-mark">16</span>
         <span class="brand-name">16WORKs</span>
       </div>
-      <div class="model-name" id="model_title">BMI160-V4.2</div>
+      <div class="model-name" id="model_title">BMI160-V4.3</div>
       <button type="button" id="btn_ble" class="device-id-btn" onclick="toggleBLE()">
         <span id="ble_dot" class="dot"></span>
         <span id="ble_id_label">TAP TO CONNECT BLE</span>
@@ -768,6 +768,7 @@ const FIELD_LIMITS = {
 };
 
 let state = {
+  seq: -1,
   prof: 3,
   st_prio: 50,
   damp: 50,
@@ -929,6 +930,14 @@ function setFreq(f) {
 }
 
 function captureEpa(key) {
+  if (!charConfig || !bleDevice || !bleDevice.gatt.connected) {
+    showToast('CONNECT BLE FIRST');
+    return;
+  }
+  if (Math.abs((lastTelem.ch1 || 1500) - 1500) < 50) {
+    showToast('TURN STEERING WHEEL FIRST');
+    return;
+  }
   const liveServo = Math.max(800, Math.min(2200, Math.round(1520 + state.trim + (lastTelem.ch1 - 1500))));
   setFieldValue(key, liveServo, false);
   showToast((key === 'lim_l' ? 'EPA LEFT: ' : 'EPA RIGHT: ') + liveServo + ' µs');
@@ -1043,6 +1052,7 @@ function applyConfigJSON(str) {
   try {
     const d = JSON.parse(str);
     if (d.fw) document.getElementById('model_title').innerText = 'BMI160-V' + d.fw.replace('-BMI160', '');
+    if (typeof d.seq === 'number') state.seq = d.seq;
     state.prof    = Math.max(1, Math.min(5, parseInt(d.prof, 10) || 3));
     state.st_prio = Math.max(0, Math.min(100, parseInt(d.st_prio, 10) || 0));
     state.damp    = Math.max(0, Math.min(100, parseInt(d.damp, 10) || 0));
@@ -1057,23 +1067,27 @@ function applyConfigJSON(str) {
   } catch (e) {}
 }
 
+// Returns { sent: boolean, accepted: boolean }
 async function sendBLE(obj, readBack = false) {
   if (!charConfig || !bleDevice || !bleDevice.gatt.connected) {
     showToast('CONNECT BLE FIRST');
-    return false;
+    return { sent: false, accepted: false };
   }
   try {
+    const prevSeq = state.seq;
     const payload = Object.assign({ pin: getPin() }, obj);
     await charConfig.writeValue(enc.encode(JSON.stringify(payload)));
     if (readBack) {
       await new Promise(r => setTimeout(r, 90));
       const cfgVal = await charConfig.readValue();
       applyConfigJSON(dec.decode(cfgVal));
+      const accepted = (prevSeq === -1) ? true : (state.seq !== prevSeq);
+      return { sent: true, accepted };
     }
-    return true;
+    return { sent: true, accepted: true };
   } catch (e) {
     showToast('BLE WRITE ERROR');
-    return false;
+    return { sent: false, accepted: false };
   }
 }
 
@@ -1100,6 +1114,10 @@ async function readConfig() {
 }
 
 async function writeConfig() {
+  if (Math.abs(Math.round(state.lim_r) - Math.round(state.lim_l)) < 160) {
+    showToast('EPA RANGE TOO SMALL (<160 µs)');
+    return;
+  }
   const payload = {
     prof:    state.prof,
     st_prio: Math.round(state.st_prio),
@@ -1111,19 +1129,9 @@ async function writeConfig() {
     freq:    state.freq,
     rev:     state.rev
   };
-  const ok = await sendBLE(payload, true);
-  if (!ok) return;
-  const matched =
-    state.prof === payload.prof &&
-    Math.round(state.st_prio) === payload.st_prio &&
-    Math.round(state.damp) === payload.damp &&
-    Math.abs(state.sens - payload.sens) < 0.05 &&
-    Math.round(state.trim) === payload.trim &&
-    Math.round(state.lim_l) === payload.lim_l &&
-    Math.round(state.lim_r) === payload.lim_r &&
-    state.freq === payload.freq &&
-    state.rev === payload.rev;
-  showToast(matched ? 'WRITE OK (SAVED)' : 'REJECTED (CHECK PIN / KEEP STILL)');
+  const res = await sendBLE(payload, true);
+  if (!res.sent) return;
+  showToast(res.accepted ? 'WRITE OK (SAVED)' : 'REJECTED (CHECK PIN / KEEP STILL)');
 }
 
 async function resetTuning() {
@@ -1134,15 +1142,15 @@ async function resetTuning() {
     showToast('RESET (OFFLINE)');
     return;
   }
-  const ok = await sendBLE({ cmd: 'reset' }, true);
-  if (!ok) return;
-  const resetOk = (state.prof === 3 && state.st_prio === 50 && state.damp === 50 && Math.abs(state.sens - 50.0) < 0.05);
-  showToast(resetOk ? 'RESET OK' : 'REJECTED (CHECK PIN / KEEP STILL)');
+  const res = await sendBLE({ cmd: 'reset' }, true);
+  if (!res.sent) return;
+  showToast(res.accepted ? 'RESET OK' : 'REJECTED (CHECK PIN / KEEP STILL)');
 }
 
 async function calibrateGyro() {
-  const ok = await sendBLE({ cmd: 'cal' }, false);
-  if (ok) showToast('CALIBRATING... KEEP CAR STILL');
+  const res = await sendBLE({ cmd: 'cal' }, true);
+  if (!res.sent) return;
+  showToast(res.accepted ? 'CALIBRATING... KEEP CAR STILL' : 'REJECTED (CHECK PIN / KEEP STILL)');
 }
 
 async function changeDevicePin() {
@@ -1153,11 +1161,14 @@ async function changeDevicePin() {
     alert('PIN ต้องยาว 4–8 ตัวอักษร');
     return;
   }
-  const ok = await sendBLE({ new_pin: trimmed }, false);
-  if (ok) {
+  const res = await sendBLE({ new_pin: trimmed }, true);
+  if (!res.sent) return;
+  if (res.accepted) {
     document.getElementById('cfg_pin').value = trimmed;
     savePinLocal();
     showToast('PIN UPDATED');
+  } else {
+    showToast('PIN CHANGE REJECTED (WRONG PIN / MOVING)');
   }
 }
 </script>

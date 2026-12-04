@@ -23,7 +23,7 @@ constexpr int16_t  SERVO_NATIVE_CENTER   = 1520;    // AFRC D2114TG-S native cen
 constexpr uint8_t  SERVO_TIMER_RES_BITS  = 14;
 constexpr uint32_t SERVO_MAX_DUTY        = (1UL << SERVO_TIMER_RES_BITS) - 1UL;
 
-constexpr const char* FW_VERSION         = "4.2-BMI160";
+constexpr const char* FW_VERSION         = "4.3-BMI160";
 constexpr const char* NVS_NAMESPACE      = "gyro_bmi";  // Isolated from legacy "gyro_pro"
 constexpr const char* DEFAULT_TUNING_PIN = "1616";
 constexpr int         CONFIG_SCHEMA_VER  = 2;
@@ -52,28 +52,29 @@ struct GyroConfig {
 // ============================================================================
 struct ProfileSpec {
   const char* name;
-  float base_p;        // Base proportional authority (µs per deg/s at CH3=100%)
-  float base_d;        // Band-limited predictive D gain (µs per deg/s^2)
-  float base_i;        // Drift-Tuned AVCS heading-hold gain (µs per held deg, CH3+ only)
-  float expo;          // Center-softening curve blend (0.0=Linear .. 0.45=Smooth)
-  float snap_us_s;     // Asymmetric slew: snap into counter-steer (µs/s)
-  float return_us_s;   // Asymmetric slew: smooth return to center (µs/s)
-  float d_max_us;      // Soft-clamp ceiling on predictive D kick (µs)
-  float avcs_max_deg;  // Anti-windup heading clamp in AVCS mode (deg)
-  float avcs_washout;  // Driver steering washout speed (1/s at full steering)
+  float base_p;            // Base proportional authority (µs per deg/s at CH3=100%)
+  float base_d;            // Band-limited predictive D gain (µs per deg/s^2)
+  float base_i;            // Drift-Tuned AVCS heading-hold gain (µs per held deg, CH3+ only)
+  float expo;              // Center-softening curve blend (0.0=Linear .. 0.45=Smooth)
+  float snap_us_s;         // Asymmetric slew: snap into counter-steer (µs/s)
+  float return_us_s;       // Asymmetric slew: max return velocity ceiling (µs/s)
+  float return_smooth_hz;  // Hydraulic soft-landing return bandwidth (Hz)
+  float d_max_us;          // Soft-clamp ceiling on predictive D kick (µs)
+  float avcs_max_deg;      // Anti-windup heading clamp in AVCS mode (deg)
+  float avcs_washout;      // Progressive driver steering washout speed (1/s)
 };
 
 constexpr ProfileSpec DRIFT_PROFILES[5] = {
-  // Mode 1: SAFE — Strongest rear lock-in, high catch authority, calm return
-  { "SAFE",     3.00f, 0.030f, 5.50f, 0.15f, 5200.0f, 3000.0f, 110.0f, 35.0f,  8.0f },
-  // Mode 2: SMOOTH — Silky soft center, sweeping scale-style transitions
-  { "SMOOTH",   2.65f, 0.018f, 4.20f, 0.40f, 4200.0f, 2500.0f,  90.0f, 30.0f, 10.0f },
-  // Mode 3: STANDARD — Balanced default for 1/24–1/28 RWD micro drift
-  { "STANDARD", 2.65f, 0.024f, 4.80f, 0.25f, 5000.0f, 3100.0f, 105.0f, 32.0f, 11.0f },
-  // Mode 4: TRACK — Fast, snappy transitions with crisp planted rear hold
-  { "TRACK",    2.50f, 0.028f, 4.40f, 0.12f, 6500.0f, 4200.0f, 120.0f, 28.0f, 14.0f },
-  // Mode 5: EXPERT — Raw, direct feel with light AVCS assist when enabled
-  { "EXPERT",   2.25f, 0.012f, 3.20f, 0.05f, 7800.0f, 5400.0f,  85.0f, 24.0f, 16.0f }
+  // Mode 1: SAFE — Strongest rear lock-in, plush hydraulic return
+  { "SAFE",     3.00f, 0.030f, 5.50f, 0.15f, 5200.0f, 3000.0f, 4.2f, 110.0f, 35.0f,  9.0f },
+  // Mode 2: SMOOTH — Silkiest scale-style sweeping transitions & return
+  { "SMOOTH",   2.65f, 0.018f, 4.20f, 0.40f, 4200.0f, 2500.0f, 3.6f,  90.0f, 30.0f, 11.0f },
+  // Mode 3: STANDARD — Balanced DasMikro-like fluid return & crisp catch
+  { "STANDARD", 2.65f, 0.024f, 4.80f, 0.25f, 5000.0f, 3100.0f, 4.8f, 105.0f, 32.0f, 12.0f },
+  // Mode 4: TRACK — Fast, connected return for tight technical transitions
+  { "TRACK",    2.50f, 0.028f, 4.40f, 0.12f, 6500.0f, 4200.0f, 6.5f, 120.0f, 28.0f, 15.0f },
+  // Mode 5: EXPERT — Direct, rapid feathered return with light AVCS assist
+  { "EXPERT",   2.25f, 0.012f, 3.20f, 0.05f, 7800.0f, 5400.0f, 8.5f,  85.0f, 24.0f, 18.0f }
 };
 
 inline const ProfileSpec& getProfileSpec(uint8_t profile_num) {
@@ -104,9 +105,14 @@ inline void sanitizeConfig(GyroConfig& c) {
   if (c.damping > 100) c.damping = 100;
   if (c.st_priority > 100) c.st_priority = 100;
   if (c.sensitivity_x10 > 1000) c.sensitivity_x10 = 1000;
+  c.servo_trim  = constrain(c.servo_trim, (int16_t)-150, (int16_t)150);
   c.limit_left  = constrain(c.limit_left, (int16_t)800, (int16_t)2200);
   c.limit_right = constrain(c.limit_right, (int16_t)800, (int16_t)2200);
-  c.servo_trim  = constrain(c.servo_trim, (int16_t)-150, (int16_t)150);
+  // Prevent accidental zero-span EPA lockout around center
+  if (abs((int)c.limit_right - (int)c.limit_left) < 160) {
+    c.limit_left  = 1100;
+    c.limit_right = 1900;
+  }
   c.servo_freq  = (c.servo_freq == 50) ? 50 : 333;
 }
 

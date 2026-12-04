@@ -52,6 +52,7 @@ static volatile bool      s_connected   = false;
 // Spinlock-protected mailbox shared between BLE task & main loop
 static GyroConfig s_staged_cfg{};
 static char       s_staged_pin[9]   = "1616";
+static uint16_t   s_accept_seq      = 0;
 static bool       s_is_driving      = false;
 static bool       s_cfg_dirty       = false;
 static bool       s_save_req        = false;
@@ -228,13 +229,14 @@ inline bool parseAndStageCommand(const String& body) {
     save_req = !preview_only;
   }
 
-  // 4. Commit atomically into mailbox
+  // 4. Commit atomically into mailbox & increment accepted-command sequence
   portENTER_CRITICAL(&s_ble_mux);
+  s_accept_seq++;
   if (dirty) {
     s_staged_cfg = next_cfg;
     strlcpy(s_staged_pin, next_pin, sizeof(s_staged_pin));
-    s_cfg_dirty = true;
   }
+  s_cfg_dirty = true; // Refresh published config (including updated seq) on next poll
   if (save_req)   s_save_req = true;
   if (cal_req)    s_cal_req = true;
   if (pwm_reinit) s_pwm_reinit_req = true;
@@ -268,11 +270,16 @@ class ConfigCallbacks : public BLECharacteristicCallbacks {
 
 inline void publishConfig(const GyroConfig& cfg) {
   if (!s_config_char) return;
-  char json[216];
+  uint16_t seq_snap = 0;
+  portENTER_CRITICAL(&s_ble_mux);
+  seq_snap = s_accept_seq;
+  portEXIT_CRITICAL(&s_ble_mux);
+
+  char json[232];
   snprintf(json, sizeof(json),
-    "{\"fw\":\"%s\",\"prof\":%u,\"damp\":%u,\"st_prio\":%u,\"sens\":%.1f,"
+    "{\"fw\":\"%s\",\"seq\":%u,\"prof\":%u,\"damp\":%u,\"st_prio\":%u,\"sens\":%.1f,"
     "\"lim_l\":%d,\"lim_r\":%d,\"trim\":%d,\"freq\":%u,\"rev\":%s}",
-    FW_VERSION,
+    FW_VERSION, (unsigned)seq_snap,
     (unsigned)cfg.profile, (unsigned)cfg.damping, (unsigned)cfg.st_priority,
     (float)cfg.sensitivity_x10 / 10.0f,
     (int)cfg.limit_left, (int)cfg.limit_right, (int)cfg.servo_trim,
@@ -348,6 +355,7 @@ inline void begin(const GyroConfig& initial_cfg, const char* initial_pin) {
   portENTER_CRITICAL(&s_ble_mux);
   s_staged_cfg = initial_cfg;
   strlcpy(s_staged_pin, initial_pin, sizeof(s_staged_pin));
+  s_accept_seq = 0;
   s_is_driving = false;
   s_cfg_dirty = false;
   s_save_req = false;
